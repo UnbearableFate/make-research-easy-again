@@ -25,9 +25,15 @@
 
 | 宿主 | 版本 | 构建 | 安装并加载 | 读写查询 | 验证依据 |
 | --- | --- | --- | --- | --- | --- |
-| Pi | — | 未测 | 未测 | 未测 | — |
-| Codex CLI | — | 未测 | 未测 | 未测 | — |
-| Claude Code | — | 未测 | 未测 | 未测 | — |
+| Pi | 1.10.0 | 通过 | 本地包加载通过 | 通过 | `/skill:mrea` 写观察，重开反查 |
+| Codex CLI | 0.177.4 | 通过 | 本地市场安装加载通过 | 通过 | `$mrea:mrea` 派生问题，卸载 Pi 后再查 |
+| Claude Code | 2.1.346 | 通过 | 本地市场安装加载通过 | 通过 | `/mrea:mrea` 写判断，卸载 Pi 后再查 |
+
+**实测范围和复现：** Miyabi `mg0048` 上 `uv run --locked python scripts/build_plugins.py`，再 `uv run --locked python tests/hosts.py`。三端为真实 CLI、新进程、隔离配置和包缓存，不使用开发树的技能或 CLI。仅模型端使用回环 HTTP 固定响应，不访问真实账号；先检查宿主请求包含技能正文，再发送工具调用，核对返回内容、临时库和版本。Codex 只写 `$mrea` 时未展开正文，改用带命名空间的 `$mrea:mrea` 后通过。不据此声称云端登录、模型自行选择技能或科学判断已验证。
+
+`tests/test_packages.py` 分别从三个分发目录以独立缓存安装，校验命令路径、锁定版本和真实写入。另用 `MREA_WHEELHOUSE` 从空缓存离线安装通过，范围仅为已有 Python 3.13 的 Linux aarch64，依赖包须另备，见[安装说明](../README.md#一次构建按端安装)。
+
+**一次干净源码快照的实测摘要**（测试库已销毁，以下是返回的 ID 前缀，非固定样例）：`20 passed`，另以离线依赖复跑三包安装 `1 passed`。`pi:168a1945@1` 保存 `window 41-56`，`codex:29cfa776@1` 用 `from` 引用该观察，`claude:3d27fa34@1` 用 `about` 指向问题、`based_on` 指向观察。三次 `home` 相同，`created_store` 依次为 `true/false/false`。新 Pi 会话与卸载后的另两端均查到原文和这两条入边，独立 CLI 也能查到；脚本输出 `Host handoff passed`。
 
 **跨端接续测试：** 同一系统账号、三个新会话。每次工具调用都带上同一预建临时目录的绝对路径 `MREA_HOME` 和各自的 `MREA_ACTOR`。Pi 保存观察，Codex 用 `--from` 派生问题，Claude Code 用 `--about`、`--based-on` 写判断。核对三次写入的 `home` 一致、仅首次建库、`by` 各异。重开 Pi 从原观察反查问题和判断，核对版本与原文。卸载任一端后，另两端与独立 CLI 仍能查询同一记录。
 
