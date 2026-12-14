@@ -29,7 +29,7 @@ def test_two_plans_and_snapshots(project):
     assert '0.80' in snapshot['content']
     obj = Path(snapshot['path'])
     obj.write_text('bad')
-    assert '损坏' in p('show', a)['files'][0]['error']
+    assert 'Corrupt attachment' in p('show', a)['files'][0]['error']
     obj.unlink()
     assert str(obj) in p('show', a)['files'][0]['error']
     assert p('show', b)['text'] == '降低训练成本'
@@ -37,6 +37,23 @@ def test_two_plans_and_snapshots(project):
     other.mkdir()
     p('put', 'plan', 'elsewhere', home=other)
     assert not p('find', '低秩', home=other)['notes']
+
+
+def test_english_output_preserves_multilingual_evidence(project):
+    p = project
+    original = '第 41 步：ピーク Δ = 0.3\n'
+    path = p.root / '原文.md'
+    path.write_text(original)
+    note = p.put('observation', 'Peak at step 41', '--file', path)
+    question = p.put('question', '峰值是否重复？', '--from', note)
+    assert p('find', '峰值')['notes'][0]['text'] == '峰值是否重复？'
+    assert p('find', 'Peak')['notes'][0]['text'] == 'Peak at step 41'
+    assert p('show', note)['files'][0]['content'] == original
+    shown = subprocess.check_output([Path(sys.executable).with_name('mrea'), 'show', note],
+                                    env=dict(os.environ, MREA_HOME=str(p.home)), text=True)
+    assert f'Attachment: {path}' in shown and original in shown
+    assert f'Link: {question}' in shown and '峰值是否重复？' in shown
+    assert 'references across revisions' in shown
 
 
 def test_attachment_changes_and_missing_target(project):
@@ -50,7 +67,7 @@ def test_attachment_changes_and_missing_target(project):
     second = p.put(first, '--file', path)
     assert [x['content'] for x in p('show', second)['files']] == ['original', 'new']
     path.write_bytes(b'x' * (4 * 1024 * 1024 + 1))
-    assert '清单' in p('put', second, '--file', path, fail=True)
+    assert 'manifest' in p('put', second, '--file', path, fail=True)
     cleared = p('put', second, '--clear', 'files')
     assert not cleared['files'] and len(cleared['changes']['removed']) == 2
     assert p('show', first)['files'][0]['content'] == 'original'
@@ -109,15 +126,15 @@ def test_withdraw_restore(project):
     def human():
         return subprocess.check_output([Path(sys.executable).with_name('mrea'), 'find', '--kind', 'judgment'],
                                        env=dict(os.environ, MREA_HOME=str(p.home)), text=True)
-    assert '复核' in human()
-    assert '复核' in p('show', j)['warnings'][0]
+    assert 'review needed: 输入文件错位' in human()
+    assert 'review needed' in p('show', j)['warnings'][0]
     warning, = p('show', q)['warnings']
-    assert '启发' in warning and '复核' not in warning
+    assert 'inspiration' in warning and 'review needed' not in warning
     assert p('show', a)['current_withdrawal'] == '输入文件错位'
     revised = p.put(withdrawn, '修正')
     assert p('show', revised)['withdrawn_reason']
     p.put(revised, '--restore')
-    assert not p('show', j)['warnings'] and '复核' not in human()
+    assert not p('show', j)['warnings'] and 'review needed' not in human()
     assert p('show', a)['history'][-1]['restored']
     p.put(q, '--withdraw', '重复')
     from_edges = [e for e in p('show', a)['incoming'] if e['rel'] == 'from']

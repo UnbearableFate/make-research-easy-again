@@ -26,7 +26,7 @@ def locked(home, writing):
                 break
             except BlockingIOError:
                 if time.monotonic() >= deadline:
-                    raise TimeoutError('等待研究库锁超时')
+                    raise TimeoutError('Timed out waiting for the research store lock')
                 time.sleep(0.025)
         yield
     finally:
@@ -40,16 +40,16 @@ def transaction(home: Path, writing: bool):
         created = not store.exists()
         if created:
             if not writing:
-                raise ValueError('尚未建库；请先核对 MREA_HOME')
+                raise ValueError('No store found. Check MREA_HOME before writing')
             if any(p.name != 'sources.toml' or not p.is_file() for p in home.iterdir()):
-                raise ValueError('没有研究库且目录非空，拒绝建库')
+                raise ValueError('Refusing to create a store: the directory must be empty except for an optional sources.toml')
         else:
             schema = store / 'schema'
-            version = schema.read_text().strip() if schema.is_file() else '未知'
+            version = schema.read_text().strip() if schema.is_file() else 'unknown'
             if version != SCHEMA:
-                raise ValueError(f'库格式 {version}，仅支持 {SCHEMA}；未迁移')
+                raise ValueError(f'Unsupported store schema {version}; expected {SCHEMA}. No migration performed')
             if not (store / 'graph').is_file() or not (store / 'graph').stat().st_size:
-                raise ValueError('graph 缺失或为空；拒绝重建')
+                raise ValueError('Graph file is missing or empty; refusing to rebuild it')
 
         try:
             if created:

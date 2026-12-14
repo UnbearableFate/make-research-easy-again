@@ -10,14 +10,14 @@ LIMIT = 4 * 1024 * 1024
 
 def small(data: bytes, source: str) -> bytes:
     if len(data) > LIMIT:
-        raise ValueError(f"{source}: 超过 4 MiB，请改附小型清单")
+        raise ValueError(f"{source}: exceeds 4 MiB; attach a small manifest instead")
     return data
 
 
 def local(name: str) -> tuple[str, bytes]:
     path = Path(name).absolute()
     if not path.is_file():
-        raise ValueError(f"不是普通文件: {path}")
+        raise ValueError(f"Not a regular file: {path}")
     with path.open('rb') as f:
         return str(path), small(f.read(LIMIT + 1), name)
 
@@ -38,7 +38,7 @@ def save(root: Path, source: str, data: bytes) -> dict:
             os.link(tmp.name, target)
         except FileExistsError:
             if target.read_bytes() != data:
-                raise ValueError(f"已有快照损坏: {target}")
+                raise ValueError(f"Existing snapshot is corrupt: {target}")
     fd = os.open(root, os.O_DIRECTORY)
     try:
         os.fsync(fd)
@@ -54,12 +54,12 @@ def load(root: Path, ref: dict) -> dict:
         with path.open('rb') as f:
             data = f.read(LIMIT + 1)
         if digest(data) != ref['object']:
-            result['error'] = '附件损坏：BLAKE2 校验不符'
+            result['error'] = 'Corrupt attachment: BLAKE2b checksum mismatch'
         else:
             try:
                 result['content'] = data.decode()
             except UnicodeDecodeError:
                 result['binary'] = True
     except OSError as exc:
-        result['error'] = f'附件不可读: {exc}'
+        result['error'] = f'Cannot read attachment: {exc}'
     return result

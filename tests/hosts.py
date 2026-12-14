@@ -26,7 +26,10 @@ class Model(BaseHTTPRequestHandler):
         request = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
         conversation = request.get('messages', request.get('input'))
         text = json.dumps(conversation, ensure_ascii=False)
-        ready = '沉默不代表同意' in text and '不自动重发' in text
+        ready = all(phrase in text for phrase in (
+            "Reply in the user's preferred language", 'in English by default',
+            'Silence is not consent', 'do not retry automatically',
+        ))
         print(self.server.host, self.path, 'skill:', ready, flush=True)
         invoke = ready and not self.server.sent
         if invoke:

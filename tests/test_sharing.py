@@ -61,27 +61,28 @@ def test_files_and_authority(project, team):
     assert r['authority']['content'] == 'scheduler\t50 node-h'
     assert r['authority']['commit'] == r['scopes'][0]['commit']
     assert (e / 'docs/resources.tsv').read_text().startswith('2')
-    assert '一致' in r['authority']['status']
+    assert r['authority']['status'] == 'Register matches the commit'
+    assert 'does not grant new authorization' in r['authority']['notice']
     assert not (project.home / 'store').exists()
     commit(f, 'docs/more.md', '新峰值')
     commit(f, 'docs/skip.txt', '峰值')
     (f / 'docs/more.md').write_text('未提交')
     assert len(search('峰值')['matches']) == 4
     r = search('范围之外')
-    assert not r['matches'] and '所查范围内' in r['notice'] and r['scopes'][2]['errors']
+    assert not r['matches'] and 'in the searched files' in r['notice'] and r['scopes'][2]['errors']
     reg = a / 'docs/resources.tsv'
     reg.write_text('dirty')
-    assert '未核实' in search('missing')['authority']['status']
+    assert 'unverified' in search('missing')['authority']['status']
     git(a, 'add', 'docs/resources.tsv')
     reg.write_text('scheduler\t50 node-h')
-    assert '未核实' in search('missing')['authority']['status']
+    assert 'unverified' in search('missing')['authority']['status']
     git(a, 'branch', 'unseen')
     config = project.home / 'sources.toml'
     config.write_text(config.read_text().replace('main:', 'unseen:'))
-    assert '未核实' in search('峰值')['authority']['status']
+    assert 'unverified' in search('峰值')['authority']['status']
     config.write_text(config.read_text().replace('unseen:', 'gone:'))
     auth = search('峰值')['authority']
-    assert auth['error'] and 'content' not in auth and '未核实' in auth['status']
+    assert auth['error'] and 'content' not in auth and 'unverified' in auth['status']
 
 
 @pytest.mark.parametrize('late', [False, True])
@@ -109,15 +110,15 @@ def test_common_sources(project, team, late):
     assert {edge['dst']['rev'] for edge in result['outgoing']} == {1}
     paths = result['sources'][t[:-2]]
     assert {x['via'] for x in paths} == {oa, oe2 if late else oe, of}
-    assert {x['status'] for x in paths if x['cited'] == oe} == {'后补来源' if late else '当时来源'}
+    assert {x['status'] for x in paths if x['cited'] == oe} == {'source added later' if late else 'original source'}
     p.put(t, '--withdraw', '轨迹有误', by='A')
     warnings = p('show', j)['warnings']
-    assert len(warnings) == 3 and all(t in w and '轨迹有误' in w and '复核' in w for w in warnings)
-    assert '复核' in p('show', oe[:-2])['warnings'][0]
+    assert len(warnings) == 3 and all(t in w and '轨迹有误' in w and 'review needed' in w for w in warnings)
+    assert 'review needed' in p('show', oe[:-2])['warnings'][0]
     p.put(oe2 if late else oe, '--clear', 'from', by='E')
     r = p('show', j)
     assert len(r['warnings']) == (2 if late else 3)
-    assert {x['status'] for x in r['sources'][t[:-2]] if x['cited'] == oe} == {'历史' if late else '当时来源'}
+    assert {x['status'] for x in r['sources'][t[:-2]] if x['cited'] == oe} == {'historical' if late else 'original source'}
 
 
 def test_subdirectory_cannot_shadow_committed_registration(project, team):
@@ -129,7 +130,7 @@ def test_subdirectory_cannot_shadow_committed_registration(project, team):
     spec = 'main:docs/resources.tsv'
     (project.home / 'sources.toml').write_text(f'authority = "{spec}"')
     auth = project('find', '--files', cwd=nested)['authority']
-    assert '未核实' in auth['status'] and 'scheduler' in auth['content']
+    assert 'unverified' in auth['status'] and 'scheduler' in auth['content']
     n = project.put('plan', 'check', '--git', spec, cwd=nested)
     assert 'scheduler' in project('show', n)['files'][0]['content']
 
@@ -142,7 +143,7 @@ def test_source_kept_by_revision(project):
     p.put(o, 'clarified')
     p.put(source, '--withdraw', 'data error')
     r = p('show', j)
-    assert [x['status'] for x in r['sources'][source[:-2]]] == ['当时来源', '沿用当时来源']
+    assert [x['status'] for x in r['sources'][source[:-2]]] == ['original source', 'retained original source']
     assert len(r['warnings']) == 1
 
 
@@ -155,7 +156,7 @@ def test_inherited_supplement_not_lost(project):
     v3 = p.put(v2, 'more detail')
     p.put(raw, '--withdraw', 'wrong source')
     shown = p('show', j)
-    assert {x['via'] for x in shown['sources'][raw[:-2]] if x['status'] == '后补来源'} == {v2, v3}
+    assert {x['via'] for x in shown['sources'][raw[:-2]] if x['status'] == 'source added later'} == {v2, v3}
     assert len(shown['warnings']) == 1
     assert v3 in p('show', o)['warnings'][0]
 

@@ -31,10 +31,14 @@
 
 **实测范围和复现：** Miyabi `mg0048` 上 `uv run --locked python scripts/build_plugins.py`，再 `uv run --locked python tests/hosts.py`。三端为真实 CLI、新进程、隔离配置和包缓存，不使用开发树的技能或 CLI。仅模型端使用回环 HTTP 固定响应，不访问真实账号；先检查宿主请求包含技能正文，再发送工具调用，核对返回内容、临时库和版本。Codex 只写 `$mrea` 时未展开正文，改用带命名空间的 `$mrea:mrea` 后通过。不据此声称云端登录、模型自行选择技能或科学判断已验证。
 
-`tests/test_packages.py` 分别从三个分发目录以独立缓存安装，校验命令路径、锁定版本和真实写入。另用 `MREA_WHEELHOUSE` 从空缓存离线安装通过，范围仅为已有 Python 3.13 的 Linux aarch64，依赖包须另备，见[安装说明](../README.md#一次构建按端安装)。
+`tests/test_packages.py` 分别从三个分发目录以独立缓存安装，校验命令路径、锁定版本和真实写入。另用 `MREA_WHEELHOUSE` 从空缓存离线安装通过，范围仅为已有 Python 3.13 的 Linux aarch64，依赖包须另备，见[安装说明](../README.md#build-and-install-plugins)。
 
 **一次干净源码快照的实测摘要**（测试库已销毁，以下是返回的 ID 前缀，非固定样例）：`20 passed`，另以离线依赖复跑三包安装 `1 passed`。`pi:168a1945@1` 保存 `window 41-56`，`codex:29cfa776@1` 用 `from` 引用该观察，`claude:3d27fa34@1` 用 `about` 指向问题、`based_on` 指向观察。三次 `home` 相同，`created_store` 依次为 `true/false/false`。新 Pi 会话与卸载后的另两端均查到原文和这两条入边，独立 CLI 也能查到；脚本输出 `Host handoff passed`。
 
 **跨端接续测试：** 同一系统账号、三个新会话。每次工具调用都带上同一预建临时目录的绝对路径 `MREA_HOME` 和各自的 `MREA_ACTOR`。Pi 保存观察，Codex 用 `--from` 派生问题，Claude Code 用 `--about`、`--based-on` 写判断。核对三次写入的 `home` 一致、仅首次建库、`by` 各异。重开 Pi 从原观察反查问题和判断，核对版本与原文。卸载任一端后，另两端与独立 CLI 仍能查询同一记录。
+
+**语言验收：** 三端发同一份英文技能，研究记录、报告和 Agent 间交接默认用英文；用户对话跟随其语言，明确指定和项目约定可覆盖默认值。真实模型会话验收时，用中文询问并要求生成报告，核对中文答复、英文报告和未翻译的引文；再显式要求中文报告，核对覆盖生效。`tests/hosts.py` 只检查宿主传入相关指令，固定响应不能验证模型遵循情况。
+
+**英文版回归（Linux x86_64）：** `uv run --locked pytest -q` 通过 21 项，三包构建和独立安装通过。用修改前的 CLI 建库后，新版可读中文记录和中日混合附件、追加英文问题并反查。`tests/hosts.py` 中 Pi 1.10.0 和 Codex CLI 0.177.4 均展开英文技能，但本机 Codex 沙箱启动工具时报告 `bwrap: loopback: Failed RTM_NEWADDR: Operation not permitted`，未完成三端接续。另用同一固定响应服务验证 Pi → Claude Code 2.1.345 → 独立 CLI 的双语记录交接通过。需在支持该沙箱的环境重跑三端测试；以上均非真实模型语言验收。
 
 **完成条件：** 三端逐端实测和跨端接续都通过，才勾选总计划的 04。缺少宿主、凭据或测试许可时，列明未测项和复现步骤，继续交付已验证的部分；不把静态检查当作安装成功。

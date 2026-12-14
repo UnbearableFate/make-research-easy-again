@@ -1,10 +1,16 @@
 # Make Research Easy Again
 
-Pi、Codex CLI、Claude Code 和普通终端共用一张研究图。`mrea put` 保存计划、问题、观察与判断；`show` 核对原件并反查引用；`find` 找现有记录或指定分支上的材料。它不安排实验、不推断许可，也不需要后台进程。
+Pi, Codex CLI, Claude Code, and a plain terminal can share one research graph. Use `mrea put` to record plans, questions, observations, and judgments; `mrea show` to inspect original evidence and incoming references; and `mrea find` to search notes or selected Git branches. MREA does not schedule experiments, infer permission, or require a background service.
 
-## 从源码开始
+## Language
 
-从仓库根目录执行。需要 Linux、uv、Git（实测 2.43）以及能获取 Python 3.13 和依赖的环境。在 Miyabi 上请用计算节点。
+The skill replies in your preferred language and otherwise follows the language of your messages. It writes research notes, plans, reports, Markdown drafts, and handoffs between agents **in English by default**. Ask for another language or set a project convention to override that default. For example, you can discuss findings in Chinese, keep the report in English, and quote the original Japanese log verbatim.
+
+The CLI uses English for help, messages, and status labels. It stores the text you provide without translating it. Existing notes and attachments need no migration. Searches match case-sensitive substrings, so try the terms used in the original records as well as their English equivalents. JSON keys are unchanged; scripts comparing the previous Chinese status labels or messages need to account for the English wording.
+
+## Quick start from source
+
+Run from the repository root on Linux with uv, Git (tested with 2.43), and access to Python 3.13 and the dependencies. On Miyabi, use a compute node.
 
 ```bash
 uv sync --locked --python 3.13
@@ -13,47 +19,51 @@ uv run mrea --help
 demo=$(mktemp -d)
 export MREA_HOME="$demo/records" MREA_ACTOR=B
 mkdir "$MREA_HOME"
-printf '事前判据：误差比不高于 0.80。\n' > "$demo/plan.md"
+printf 'Predefined criterion: error ratio at most 0.80.\n' > "$demo/plan.md"
 note() { uv run mrea --json put "$@" | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])'; }
-p=$(note plan '检验低秩候选' --file "$demo/plan.md")
-o=$(note observation '六格均未达标' --about "$p@1")
-uv run mrea put question '单步与多步为何相反？' --from "$o@1"
-uv run mrea put judgment '停止该候选' --based-on "$o@1"
+p=$(note plan 'Evaluate a low-rank candidate' --file "$demo/plan.md")
+o=$(note observation 'None of the six settings met the criterion' --about "$p@1")
+uv run mrea put question 'Why do single-step and multi-step results disagree?' --from "$o@1"
+uv run mrea put judgment 'Stop testing this candidate' --based-on "$o@1"
 uv run mrea show "$o"
-uv run mrea find 低秩
+uv run mrea find low-rank
 ```
 
-真实项目在所有工作树之外预建**持久、绝对路径**的共享目录。把路径和各方署名写入研究仓库的 `AGENTS.md` 等长期说明，每次调用都传入。`put` 必须有非空 `MREA_ACTOR`，查询无需署名。第一次写入只接受空目录或仅有 `sources.toml` 的目录；初始化在同一文件系统的可写父目录暂存，成功后原子发布。读取不会建库。
+For a real project, create a persistent shared directory outside all worktrees. Document its **absolute path** and each participant's actor name in the research repository's standing instructions, such as `AGENTS.md`. Supply these values on every invocation. `put` requires a nonempty `MREA_ACTOR`; reads do not.
 
-## 版本与原文
+The first write accepts an empty directory or one containing only `sources.toml`. Initialization requires a writable parent directory on the same filesystem. The store becomes visible atomically after the first successful write. Reads never create a store.
 
-- `put plan|question|observation|judgment '正文'`。`--about` 讨论对象，`--from` 来源或启发，`--based-on` 判断依据；均可重复。裸 ID 在写入时固定到具体版本。建议用 `mrea --json put …` 核对 `home`、`created_store`、`by`、`id`、`rev`、`links` 和 `changes`。
-- `show ID` 查最新版和各版入边；`show ID@1` 只查该版原文及直接关联。两种查询都列版本史。旧版或已撤回的请求不是现行承诺。判断保留当时观察与原有来源，另按 ID 汇总一跳来源，区分后补和已移除的关系。共同来源不等于独立复现，不能按种子号自动合并。
-- `find [子串] [--kind observation] [--by E] [--from ID@1]` 查现版；`--source` 与 `--from` 同义，也可传附件出处子串。撤回不删除记录，复核提示随当前状态计算。
-- `put ID@1 '修订正文'` 追加版本，不迁移入边。默认继承并追加去重；例如 `put ID@2 --clear based-on --based-on OTHER@1`，可清空 `about`、`from`、`based-on`、`files`。并发冲突先核对差异。`put ID@3 --withdraw '输入错位'` 撤回整个 ID，普通修订不恢复；误撤用 `put ID@4 --restore`。
-- `--file 路径` 相对调用目录，`--git 提交:路径` 相对 Git 根目录。每份最多 4 MiB；`show` 校验 BLAKE2b 并显示 UTF-8 原文，二进制给出副本路径。大数据只附小清单，列实际代码、配置、输出位置与校验值、用量、失败、重试和偏离。缺失材料明确注明。
+## Revisions and evidence
 
-## 两个终端，共用一份记录
+- `put plan|question|observation|judgment 'Text'` creates a note. Use `--about` for the subject, `--from` for a source or inspiration, and `--based-on` for evidence supporting a judgment. Repeat flags as needed. A bare ID is pinned to a specific revision at write time. Use `mrea --json put …` to check `home`, `created_store`, `by`, `id`, `rev`, `links`, and `changes`.
+- `show ID` displays the latest revision and incoming references to all revisions. `show ID@1` selects the original text and direct links for revision 1. Both include revision history. Superseded or withdrawn requests are not current commitments.
+- A judgment retains the observations it cited and their original sources. `show` also groups sources one hop away by ID, distinguishing sources added later from those retained or removed. Reports from a shared source are not independent replications. A matching seed alone does not establish a common source.
+- `find [substring] [--kind observation] [--by E] [--from ID@1]` searches current revisions. `--source` is an alias for `--from`; either can also match part of an attachment's source path. Withdrawal does not delete notes. Warnings reflect the current withdrawal state.
+- `put ID@1 'Revised text'` appends a revision without moving incoming references. Attachments and links carry over; additions are deduplicated. To replace a relation, use `put ID@2 --clear based-on --based-on OTHER@1`. You can clear `about`, `from`, `based-on`, or `files`. Review the differences before retrying a conflicting edit.
+- `put ID@3 --withdraw 'Misaligned inputs'` withdraws the entire note. Ordinary edits do not restore it. To undo a mistaken withdrawal, use `put ID@4 --restore`.
+- `--file PATH` resolves from the current directory; `--git COMMIT:PATH` resolves from the Git root. Each attachment is limited to 4 MiB. `show` verifies BLAKE2b checksums, prints UTF-8 text, and gives the stored path for binary files. For large datasets, attach a small manifest with the actual code and configuration, output locations and checksums, resource use, failures, retries, and deviations. Identify missing materials explicitly.
 
-两个工作树分别执行下面的公共设置，替换成同一组绝对路径。安装了独立 CLI 时可直接用 `mrea` 代替 `research`。
+## Share records between two terminals
+
+Run the following setup in both worktrees, substituting the same absolute paths. If the standalone CLI is installed, you can replace `uv run --project "$plugin" mrea` in the function with `mrea`.
 
 ```bash
-plugin=/绝对路径/make-research-easy-again
-records=/共享路径/项目/records
+plugin=/absolute/path/to/make-research-easy-again
+records=/shared/project/records
 research() { MREA_HOME="$records" MREA_ACTOR="$actor" uv run --project "$plugin" mrea "$@"; }
 ```
 
-1. E 终端：`actor=E; research --json put observation 'seed 0 第 1280 步快照'`。记下返回的 ID。
-2. F 终端：`actor=F; research find 快照`，再用实际 ID 执行 `research put plan 'F → E：请保留至 F 明确释放，尚未确认' --about ID@1`。
-3. **无宿主恢复**：关掉两端，重开终端并重新做公共设置。`actor=E; research find 快照`，`research show ID` 看跨版申请、登记和各方释放，再 `research show ID@1` 对原文。清理前核对最新清单、作业和用户指令；F 用完不解除 E-LM 的依赖。
-4. **可选通知**：先保存，再向已确认空闲的 E 会话发送「F 申请保留 1280 快照，待你确认；见 REQUEST_ID@1」。失败就提供这句可复制的引用，不自动重发。作业提议与实际结果分开记，复用判断直接引用对方结果。详见[共用技能](skills/mrea/SKILL.md)。
+1. **Terminal E:** `actor=E; research --json put observation 'Seed 0 snapshot at step 1280'`. Keep the returned ID.
+2. **Terminal F:** `actor=F; research find snapshot`. Substitute the actual ID in `research put plan 'F to E: Please retain until F explicitly releases it. Awaiting confirmation.' --about ID@1`.
+3. **Resume without a host:** Close both terminals, open a new one, and repeat the setup. Run `actor=E; research find snapshot`, then `research show ID` to check requests, registrations, and releases across revisions. Compare with `research show ID@1`. Before cleanup, check the latest manifest, jobs, and user instructions. A release by F does not release E-LM's dependency.
+4. **Optional notification:** Save first, then send a confirmed idle E session a message such as “F requests retention of snapshot 1280, pending your confirmation. See REQUEST_ID@1.” If delivery fails, provide that copyable reference instead of retrying automatically. Record proposals separately from actual results. Cite the original result directly when deciding to reuse it. See the [shared skill](skills/mrea/SKILL.md).
 
-## 跨分支查证（可选）
+## Check evidence across branches (optional)
 
-先用 `git grep -n 峰值 main research/e research/f -- docs/` 和 `git show main:docs/a.md` 核对。把常查范围写入 `$MREA_HOME/sources.toml`：
+Start with `git grep -n peak main research/e research/f -- docs/` and `git show main:docs/a.md`. To reuse search scopes, create `$MREA_HOME/sources.toml`:
 
 ```toml
-repo = "/项目/main"
+repo = "/project/main"
 authority = "main:docs/resources.tsv"
 [read]
 A = ["main:docs/a.md"]
@@ -61,34 +71,37 @@ E = ["research/e:docs/e.md"]
 F = ["research/f:docs/"]
 ```
 
-`research find --files 峰值` 只查声明的已提交文本，目录以 `/` 结尾且只递归查 Markdown。检查范围、缺失项、标题与行号，零命中不是全项目不存在。用 `research put observation '第 41–64 步，第 5 层' --git 提交号:docs/a.md` 固定原文。未指定 `repo` 时用调用者所在仓库。登记文件单列，不受关键词过滤；查询不切分支、不刷新索引。未检出、不可读或有未提交变更时当前授权未核实；即使登记与提交一致也不是新授权。
+`research find --files peak` searches committed text only in the listed scopes. End directory paths with `/` to search Markdown files recursively. Check the files searched, missing items, headings, and line numbers. No matches in those files does not mean no evidence exists elsewhere. Pin the original with `research put observation 'Steps 41–64, layer 5' --git COMMIT:docs/a.md`. Without `repo`, MREA uses the caller's repository.
 
-## 一次构建，按端安装
+The resource register specified by `authority` is displayed separately, regardless of the keyword. Queries do not switch branches or refresh the index. If the branch is not checked out, the register is unreadable, or it has uncommitted changes, current authorization is unverified. Even an exact match with the commit does not grant new authorization.
+
+## Build and install plugins
 
 ```bash
 uv run --locked python scripts/build_plugins.py
-# 把所选 dist/<宿主> 整个目录（包括隐藏文件）复制到稳定位置。以 Pi 包为例：
+# Copy the entire dist/<host> directory, including hidden files, to a permanent location.
+# Run the following in that directory. This example uses the Pi package in place.
 cd dist/pi
 uv tool install --python 3.13 -c constraints.txt ./*.whl
 export PATH="$(uv tool dir --bin):$PATH"
 mrea --help
 ```
 
-每个包都含相同 wheel、运行时约束、技能和本端 `README.md`。同版本 CLI 装一次即可，更新加 `--force`。从设置好 PATH 的终端启动宿主；分别在对应包目录执行：
+Each package contains the same wheel, runtime constraints, and skill, plus a host-specific `README.md`. Install the CLI once per version; add `--force` to `uv tool install` when updating. Launch each host with the PATH above. Run the installation commands from that host's package directory.
 
-| 宿主（实测版本） | 启用 | 新会话调用 | 卸载 |
+| Host (tested version) | Install | Invoke in a new session | Uninstall |
 | --- | --- | --- | --- |
 | Pi 1.10.0 | `pi install "$PWD"` | `/skill:mrea` | `pi remove "$PWD"` |
-| Codex CLI 0.177.4 | `codex plugin marketplace add "$PWD"`，`codex plugin add mrea@mrea-local` | `$mrea:mrea` | `codex plugin remove mrea@mrea-local` |
-| Claude Code 2.1.346 | `claude plugin marketplace add "$PWD"`，`claude plugin install mrea@mrea-local` | `/mrea:mrea` | `claude plugin uninstall mrea@mrea-local` |
+| Codex CLI 0.177.4 | `codex plugin marketplace add "$PWD"`, then `codex plugin add mrea@mrea-local` | `$mrea:mrea` | `codex plugin remove mrea@mrea-local` |
+| Claude Code 2.1.346 | `claude plugin marketplace add "$PWD"`, then `claude plugin install mrea@mrea-local` | `/mrea:mrea` | `claude plugin uninstall mrea@mrea-local` |
 
-更新时替换稳定目录：Pi `/reload`；Codex 移除并重新添加插件；Claude `claude plugin update mrea@mrea-local`，重开会话。卸载单端不移除共享 CLI 或研究库。全部停用后才考虑 `uv tool uninstall make-research-easy-again`。
+To update, replace the package contents in place. In Pi, run `/reload`. For Codex, remove and re-add the plugin. For Claude Code, run `claude plugin update mrea@mrea-local`. Start a new session. Removing one plugin leaves the shared CLI and research store intact. Only run `uv tool uninstall make-research-easy-again` when no host needs it.
 
-离线安装 CLI 需预装 Python 3.13，另备与系统、架构匹配的依赖 wheel。例如在匹配的联网机器运行 `uvx --python 3.13 pip download --only-binary=:all: --no-deps -r constraints.txt -d wheels`，复制后给安装命令追加 `--offline --no-index --find-links /绝对路径/wheels`。不包含宿主或云模型离线能力。
+For offline CLI installation, preinstall Python 3.13 and supply dependency wheels for the target OS and architecture. On a matching machine with internet access, run `uvx --python 3.13 pip download --only-binary=:all: --no-deps -r constraints.txt -d wheels`. Copy the wheels and add `--offline --no-index --find-links /absolute/path/to/wheels` to the installation command. This does not make hosts or cloud models available offline.
 
-## 验证与边界
+## Verification and limits
 
-- 在仓库根目录运行 `uv run pytest -q`（含三套独立工具目录及空缓存安装，默认联网）；设置 `MREA_WHEELHOUSE=/绝对路径/wheels` 可离线验证安装。实测 Miyabi `mg0048`，Linux aarch64、uv 0.11.26、Python 3.13.13、LatticeDB 0.19.0、NumPy 2.5.5。
-- 构建后，在三宿主均已安装且允许回环网络和工具执行的计算环境运行 `uv run --locked python tests/hosts.py`。使用临时 HOME、真实宿主、本地市场、独立 CLI 和临时共享库；由本地固定响应代替云端模型，只有请求出现技能正文才返回工具调用。验证写入、反查和卸载 Pi 后的接续，不验证云端登录、模型判断或自动选技能。见[验收记录](plan/04-plugins.md)。
-- 同节点 `/tmp` 与 `/work`（Lustre）验证了读写、进程并发、事务回滚和强杀未提交进程后的重开。库目录锁最多等 10 秒。**未验证双节点并发，写入请集中在同一已验证节点**；不要用单节点结果推断跨节点锁语义。
-- 格式版本 1。备份时停止写入，复制整个 `MREA_HOME`（含 `store/`、附件与配置），不要只拷贝图文件。未知版本拒绝打开，不自动迁移。失败、离线或提交结果不明时先保存 Markdown，恢复后用 `find`、`show` 确认再补记；勿自行清空损坏的目录。首次建库被强杀可能在父目录留下 `.mrea-init-*`，它不是已发布库。
+- Run `uv run pytest -q` from the repository root. The suite installs all three packages with separate tool directories and empty caches. It uses the network by default; set `MREA_WHEELHOUSE=/absolute/path/to/wheels` for offline installation tests. Tested on Miyabi `mg0048` with Linux aarch64, uv 0.11.26, Python 3.13.13, LatticeDB 0.19.0, and NumPy 2.5.5.
+- After building, run `uv run --locked python tests/hosts.py` with all three hosts installed and loopback networking and tool execution permitted. The test uses a temporary HOME, real hosts, local marketplaces, a standalone CLI, and a temporary shared store. A local fixture returns a tool call only after receiving the skill body. It checks writes, reverse lookups, and continuity after removing Pi. It does not test cloud sign-in, automatic skill selection, or whether a model follows the language policy. See the [acceptance notes](plan/04-plugins.md).
+- Same-node tests on `/tmp` and `/work` (Lustre) covered reads, writes, concurrent processes, rollback, and reopening after an uncommitted process was killed. The store lock times out after 10 seconds. **Cross-node concurrency is unverified. Keep writers on a single verified node.**
+- The store uses schema version 1. For backups, stop writes and copy all of `MREA_HOME`, including `store/`, attachments, and configuration, not just the graph file. Unknown versions are rejected without automatic migration. If offline, a write fails, or its outcome is uncertain, save a Markdown draft and check `find` or `show` before retrying. Do not empty a damaged store. An interrupted first write may leave a `.mrea-init-*` directory in the parent; it is not a published store.

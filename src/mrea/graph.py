@@ -31,7 +31,7 @@ class Graph:
         if values['withdrawn_reason'] is None:
             del values['withdrawn_reason']
         if None in values.values():
-            raise ValueError(f'记录损坏，节点 {node} 缺少字段')
+            raise ValueError(f'Corrupt note: node {node} is missing required fields')
         return values
 
     def versions(self, uid):
@@ -43,7 +43,7 @@ class Graph:
             limit *= 2
         keys.sort(key=lambda n: self.note(n)['rev'])
         if any(self.note(n)['rev'] != i for i, n in enumerate(keys, 1)):
-            raise ValueError(f'{uid} 版本链不完整')
+            raise ValueError(f'Incomplete revision history for {uid}')
         return keys
 
     def resolve(self, target):
@@ -53,7 +53,7 @@ class Graph:
             return versions[-1]
         if sep and rev.isdecimal() and 1 <= int(rev) <= len(versions):
             return versions[int(rev) - 1]
-        raise ValueError('找不到记录: ' + target)
+        raise ValueError('Note not found: ' + target)
 
     def links(self, node):
         return [(e.edge_type, e.target_id) for e in self.tx.get_outgoing_edges(node)]
@@ -71,11 +71,11 @@ class Graph:
             current = self.resolve(old['id'])
             if prev != current:
                 diff = difference(self.snapshot(prev), self.snapshot(current))
-                raise ValueError(f"修订冲突，当前 {ref(self.note(current))}，差异: {diff}")
+                raise ValueError(f"Revision conflict: current revision is {ref(self.note(current))}; differences: {diff}")
             previous = self.links(prev)
         else:
             if not args.text or args.clear or args.restore or args.withdraw is not None:
-                raise ValueError('新增需要正文；清空、撤回和恢复仅用于修订')
+                raise ValueError('New notes require text. Only existing notes can be cleared, withdrawn, or restored')
             old = {'id': uuid4().hex, 'rev': 0, 'kind': args.target, 'files': []}
             previous = []
 
@@ -84,10 +84,10 @@ class Graph:
             note['text'] = args.text
         if args.withdraw is not None:
             if not args.withdraw.strip():
-                raise ValueError('撤回需注明原因')
+                raise ValueError('Provide a reason for withdrawal')
             note['withdrawn_reason'] = args.withdraw
         if args.restore and not note.pop('withdrawn_reason', None):
-            raise ValueError('记录没有撤回')
+            raise ValueError('This note has not been withdrawn')
 
         clear = {s.replace('-', '_') for s in args.clear}
         links = [link for link in previous if link[0] not in clear]
@@ -135,9 +135,9 @@ class Graph:
             if 'current_withdrawal' in target:
                 why = target['current_withdrawal']
                 if rel == 'based_on' or (rel == 'from' and self.note(node)['kind'] == 'observation'):
-                    warnings.append(f'{rel} → {ref(target)} 已撤回，需复核: {why}')
+                    warnings.append(f'{rel} → {ref(target)} withdrawn; review needed: {why}')
                 elif rel == 'from':
-                    warnings.append(f'启发来源 {ref(target)} 已撤回: {why}')
+                    warnings.append(f'Source of inspiration {ref(target)} withdrawn: {why}')
             if rel != 'based_on' or target['kind'] != 'observation':
                 continue
             versions = self.versions(target['id'])
@@ -147,19 +147,22 @@ class Graph:
                     if relation != 'from':
                         continue
                     source = self.summary(src)
-                    status = '历史'
+                    status = 'historical'
+                    relevant = via == dst
                     if via == dst:
-                        status = '当时来源'
+                        status = 'original source'
                     elif self.note(via)['rev'] > target['rev'] and (relation, src) in self.links(latest):
-                        status = '沿用当时来源' if (relation, src) in self.links(dst) else '后补来源'
+                        original = (relation, src) in self.links(dst)
+                        status = 'retained original source' if original else 'source added later'
+                        relevant = via == latest and not original
                     path = {
                         'cited': ref(target), 'via': ref(self.note(via)),
                         'source': source, 'status': status,
                     }
                     paths.setdefault(source['id'], []).append(path)
-                    relevant = via == dst or (via == latest and status == '后补来源')
                     if relevant and 'current_withdrawal' in source:
-                        warnings.append(f"{status} {path['via']} → {ref(source)} 已撤回，需复核: {source['current_withdrawal']}")
+                        warnings.append(f"{status} {path['via']} → {ref(source)} withdrawn; "
+                                        f"review needed: {source['current_withdrawal']}")
         # Reading an old observation directly should not hide a later, invalid source.
         if self.note(node)['kind'] == 'observation':
             latest = self.resolve(self.note(node)['id'])
@@ -167,7 +170,8 @@ class Graph:
                 if relation == 'from' and (relation, src) not in self.links(node):
                     source = self.summary(src)
                     if 'current_withdrawal' in source:
-                        warnings.append(f"后补来源 {ref(self.note(latest))} → {ref(source)} 已撤回，需复核: {source['current_withdrawal']}")
+                        warnings.append(f"source added later {ref(self.note(latest))} → {ref(source)} withdrawn; "
+                                        f"review needed: {source['current_withdrawal']}")
         return paths, warnings
 
     def show(self, target):
@@ -177,7 +181,7 @@ class Graph:
         targets = versions
         if '@' in target:
             targets = [node]
-            result['notice'] = f"用 mrea show {result['id']} 查看跨版本引用"
+            result['notice'] = f"Run mrea show {result['id']} to see references across revisions"
         result['history'] = []
         withdrawn = False
         for v in versions:

@@ -49,7 +49,7 @@ class Project:
         for job in jobs:
             if job.returncode:
                 error = self.finish(job, True)
-                assert '冲突' in error and uid + '@2' in error and '修改' in error
+                assert 'Revision conflict' in error and uid + '@2' in error and '修改' in error
             else:
                 assert self.finish(job)['rev'] == 2
         assert len(self('show', uid)['history']) == 2

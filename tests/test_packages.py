@@ -44,6 +44,11 @@ def test_build_and_install(tmp_path):
         assert manifest['name'] == 'mrea' and manifest['version'] == meta['version']
         skill = 'skills/mrea/SKILL.md'
         assert (plugin / skill).read_bytes() == (source / skill).read_bytes()
+        prompt = (plugin / skill).read_text()
+        assert "Reply in the user's preferred language" in prompt
+        assert 'in English by default' in prompt and 'Preserve original evidence' in prompt
+        assert 'explicit user requests and project language conventions' in prompt
+        assert 'in English by default' in (package / 'README.md').read_text().replace('\n', ' ')
         wheel, = package.glob('*.whl')
         constraints = package / 'constraints.txt'
         wheel_data.add((wheel.read_bytes(), constraints.read_bytes()))
@@ -63,6 +68,8 @@ def test_build_and_install(tmp_path):
         records = base / 'records'
         records.mkdir()
         env.update(MREA_HOME=str(records), MREA_ACTOR=host)
+        help_text = subprocess.check_output(['mrea', '--help'], env=env, cwd=base, text=True)
+        assert 'Shared research notes' in help_text and 'create or revise a note' in help_text
         out = subprocess.check_output(['mrea', '--json', 'put', 'plan', 'test'], env=env, cwd=base)
         assert json.loads(out)['by'] == host
     assert len(wheel_data) == 1
