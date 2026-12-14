@@ -1,6 +1,8 @@
 # Make Research Easy Again
 
-Pi, Codex CLI, Claude Code, and a plain terminal can share one research graph. Use `mrea put` to record plans, questions, observations, and judgments; `mrea show` to inspect original evidence and incoming references; and `mrea find` to search notes or selected Git branches. MREA does not schedule experiments, infer permission, or require a background service.
+**If every chat session ended today, could a new team pick up the research tomorrow?** Make Research Easy Again (MREA) gives researchers and AI agents a shared, versioned research graph without prescribing how they work. It connects judgments to the evidence behind them, new questions to the findings and counterexamples that inspired them, and commitments to the work they affect. A new team can trace the original evidence, understand where interpretations differ, and continue without reading old chats.
+
+Pi, Codex CLI, Claude Code, and a plain terminal can all use the same graph. Use `mrea put` to record plans, questions, observations, and judgments; `mrea show` to inspect original evidence and incoming references; and `mrea find` to search notes or selected Git branches. MREA does not schedule experiments, infer permission, or require a background service.
 
 ## Language
 
