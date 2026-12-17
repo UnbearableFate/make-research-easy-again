@@ -15,7 +15,7 @@
 | `dist/codex/` | [Codex 插件](https://developers.openai.com/codex/plugins/build/)：`.agents/plugins/marketplace.json` 指向 `./plugins/mrea`。按官方便携格式使用根 `plugin.json` 和 `skills/`；`.codex-plugin/plugin.json` 是兼容入口，按目标 CLI 版本验证。用 `codex plugin marketplace add <目录>`、`codex plugin add mrea@<市场名>` 或该版本等价方式安装并实际调用，不能只检查市场可见。 |
 | `dist/claude/` | [Claude Code 插件](https://code.claude.com/docs/en/plugins/create)：`.claude-plugin/marketplace.json` 指向 `./plugins/mrea`，插件内含 `.claude-plugin/plugin.json` 和 `skills/`。通过本地市场安装并调用；`--plugin-dir` 仅作开发检查。 |
 
-三端的 `skills/` 下都包含 `mrea/SKILL.md`。构建前核对目标宿主版本的文档和帮助；若格式有变化，改对应的打包方式，不改研究数据模型。
+三端默认只包含 `mrea/SKILL.md`。`uv run --locked python scripts/build_plugins.py --recommended` 另在 `dist/recommended/<host>` 构建同名可选版本，附带 `research-plan` 和示例、`research-launch`（用户指定多 Agent 工具）、`research-launch-herdr`（默认 Herdr）、`research-closeout`。两种版本择一安装，不改变内核或研究记录。下方宿主验收仅指核心技能，不代表已验证真实团队调度。构建前核对目标宿主版本的文档和帮助；若格式有变化，改对应的打包方式，不改研究数据模型。
 
 ## 验收
 

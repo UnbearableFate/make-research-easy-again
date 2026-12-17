@@ -1,5 +1,6 @@
 """Build a single wheel and distribute it with three local skill packages."""
 
+import argparse
 import json
 import shutil
 import subprocess
@@ -9,6 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 MARKET = 'mrea-local'
+RECOMMENDED = ('research-plan', 'research-launch', 'research-launch-herdr', 'research-closeout')
 INSTRUCTIONS = {
     'pi': '''pi install "$PWD"
 # New session: /skill:mrea
@@ -32,11 +34,18 @@ def manifest(path, **fields):
     path.write_text(json.dumps(fields, indent=2, ensure_ascii=False) + '\n')
 
 
-def build():
+def build(*, recommended=False):
     project = tomllib.loads((ROOT / 'pyproject.toml').read_text())['project']
     meta = {'name': 'mrea', 'version': project['version'], 'description': project['description']}
     dist = ROOT / 'dist'
-    dist.mkdir(exist_ok=True)
+    skills = ['mrea']
+    guidance = 'Build with --recommended from source for optional planning, launch and closeout skills.'
+    if recommended:
+        dist /= 'recommended'
+        skills.extend(RECOMMENDED)
+        guidance = ('Use research-launch with a user-selected multi-agent tool or research-launch-herdr '
+                    'inside Herdr. Collaboration tools are not bundled.')
+    dist.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=dist) as tmp:
         stage = Path(tmp)
         subprocess.run(['uv', 'build', '--wheel', '--out-dir', stage], cwd=ROOT, check=True)
@@ -47,9 +56,13 @@ def build():
         for host, instructions in INSTRUCTIONS.items():
             package = stage / host
             plugin = package if host == 'pi' else package / 'plugins/mrea'
-            skill = plugin / 'skills/mrea/SKILL.md'
-            skill.parent.mkdir(parents=True)
-            shutil.copyfile(ROOT / 'skills/mrea/SKILL.md', skill)
+            for name in skills:
+                directory = plugin / 'skills' / name
+                directory.mkdir(parents=True)
+                shutil.copyfile(ROOT / 'skills' / name / 'SKILL.md', directory / 'SKILL.md')
+                references = ROOT / 'skills' / name / 'references'
+                if references.is_dir():
+                    shutil.copytree(references, directory / 'references')
             shutil.copy(wheel, package)
             shutil.copy(constraints, package)
             if host == 'pi':
@@ -85,7 +98,10 @@ For offline installation, preinstall Python and supply wheels for the target pla
 Start the host with the PATH shown above. Document the absolute path of the existing shared directory
 (`MREA_HOME`) and each participant's `MREA_ACTOR` in the research project's standing instructions.
 
-The skill follows your language in conversation and writes research documents and agent handoffs in
+Included skills: {', '.join(skills)}. Only `mrea` is needed for shared records.
+{guidance}
+
+The core skill follows your language in conversation and writes research documents and agent handoffs in
 English by default. You can request another language. Original evidence stays in its source language.
 
 Removing the plugin leaves the records and shared CLI intact. Only run `uv tool uninstall {project['name']}`
@@ -100,4 +116,7 @@ when no host needs the CLI.
 
 
 if __name__ == '__main__':
-    build()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--recommended', action='store_true',
+                        help='Build core plus optional research skills under dist/recommended/')
+    build(recommended=parser.parse_args().recommended)

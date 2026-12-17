@@ -101,6 +101,23 @@ To update, replace the package contents in place. In Pi, run `/reload`. For Code
 
 For offline CLI installation, preinstall Python 3.13 and supply dependency wheels for the target OS and architecture. On a matching machine with internet access, run `uvx --python 3.13 pip download --only-binary=:all: --no-deps -r constraints.txt -d wheels`. Copy the wheels and add `--offline --no-index --find-links /absolute/path/to/wheels` to the installation command. This does not make hosts or cloud models available offline.
 
+## Recommended skills (optional)
+
+The default build includes only `mrea`. For the same plugin with four additional skills, run
+`uv run --locked python scripts/build_plugins.py --recommended` and install from
+`dist/recommended/<host>` **instead of** `dist/<host>` using the commands above. Both builds
+use the same plugin name and store. When switching, replace the whole package rather than
+merging directories. Check for conflicting project-local skills of the same name.
+
+| Skill | When to use it |
+| --- | --- |
+| [research-plan](skills/research-plan/SKILL.md) | Design a study, rehearse success and failure, and estimate costs. Includes a [worked example](skills/research-plan/references/execution.md). Does not start work. |
+| [research-launch](skills/research-launch/SKILL.md) | Dispatch or resume a team with a multi-agent tool you select. If none is specified, the agent asks before dispatch. |
+| [research-launch-herdr](skills/research-launch-herdr/SKILL.md) | Use Herdr directly from a Herdr-managed pane. This is an alternative to generic launch, not another step. |
+| [research-closeout](skills/research-closeout/SKILL.md) | Reconcile results and hand off evidence, even for a partial study. Archiving does not authorize cleanup. |
+
+Use any entry point independently. For example, in Pi use `/skill:research-plan` to design a comparison or `/skill:research-launch-herdr` to execute an existing authorized plan. Neither launcher installs collaboration tools or grants permissions. Solo work needs neither launcher.
+
 ## Verification and limits
 
 - Run `uv run pytest -q` from the repository root. The suite installs all three packages with separate tool directories and empty caches. It uses the network by default; set `MREA_WHEELHOUSE=/absolute/path/to/wheels` for offline installation tests. Tested on Miyabi `mg0048` with Linux aarch64, uv 0.11.26, Python 3.13.13, LatticeDB 0.19.0, and NumPy 2.5.5.

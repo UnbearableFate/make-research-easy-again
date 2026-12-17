@@ -18,6 +18,7 @@ def test_build_and_install(tmp_path):
     for name in ['src', 'skills', 'scripts']:
         shutil.copytree(ROOT / name, source / name, ignore=shutil.ignore_patterns('__pycache__'))
     subprocess.run([sys.executable, 'scripts/build_plugins.py'], cwd=source, check=True)
+    subprocess.run([sys.executable, 'scripts/build_plugins.py', '--recommended'], cwd=source, check=True)
     meta = tomllib.loads((source / 'pyproject.toml').read_text())['project']
     engine, = [x for x in tomllib.loads((source / 'uv.lock').read_text())['package'] if x['name'] == 'latticedb']
     wheel_data = set()
@@ -42,6 +43,16 @@ def test_build_and_install(tmp_path):
                 portable = json.loads((plugin / 'plugin.json').read_text())
                 assert portable['version'] == manifest['version'] and portable['name'] == 'mrea'
         assert manifest['name'] == 'mrea' and manifest['version'] == meta['version']
+        assert {p.name for p in (plugin / 'skills').iterdir()} == {'mrea'}
+        expanded = source / 'dist/recommended' / host / plugin.relative_to(package) / 'skills'
+        names = {'mrea', 'research-plan', 'research-launch', 'research-launch-herdr', 'research-closeout'}
+        assert {p.name for p in expanded.iterdir()} == names
+        for name in names:
+            body = (expanded / name / 'SKILL.md').read_text()
+            assert body == (source / 'skills' / name / 'SKILL.md').read_text()
+            assert body.startswith(f'---\nname: {name}\ndescription: ')
+        template = 'research-plan/references/execution.md'
+        assert (expanded / template).read_bytes() == (source / 'skills' / template).read_bytes()
         skill = 'skills/mrea/SKILL.md'
         assert (plugin / skill).read_bytes() == (source / skill).read_bytes()
         prompt = (plugin / skill).read_text()
